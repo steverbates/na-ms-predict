@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MS-FragPredict – Oligonucleotide MS Predictor</title>
+  <link rel="icon" type="image/png" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css?v=4.0">
+  <style>
+    .main { padding: 1.5rem 0.2rem !important; background: #0d1117 !important; }
+    .panel { padding: 1rem 0.2rem !important; margin: 0 0 1.5rem 0 !important; }
+    body .main { padding: 1.5rem 0.2rem !important; }
+    body .panel { padding: 1rem 0.2rem !important; }
+    .polymer-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem; }
+    .seq-hint { font-size: 0.9rem; color: #8b949e; margin-top: 0.25rem; }
+    .oligo-info { font-family: ui-monospace, monospace; background: #21262d; padding: 0.75rem 1rem; border-radius: 6px; margin: 0.5rem 0; }
+  </style>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+</head>
+<body>
+  <header class="header">
+    <h1>MS-FragPredict</h1>
+    <p class="tagline">Mass Spectrometry Fragmentation Predictor for Oligonucleotides (DNA / RNA)</p>
+  </header>
+
+  <main class="main">
+    <section class="panel input-panel">
+      <h2>Input</h2>
+      <div class="polymer-row">
+        <span>Polymer type:</span>
+        <label><input type="radio" name="polymer" value="DNA" checked> DNA</label>
+        <label><input type="radio" name="polymer" value="RNA"> RNA</label>
+        <label><input type="radio" name="polymer" value="Mixed"> Mixed</label>
+      </div>
+      <div class="input-row">
+        <label for="inputSequence">Sequence (5&prime; → 3&prime;)</label>
+        <textarea id="inputSequence" rows="4" placeholder="e.g. ACGTTCGA or A C G T T C G A"></textarea>
+        <p class="seq-hint">Bases: A, T, G, C (DNA); A, U, G, C (RNA); I = inosine. Modifications: <code>m</code>=2′-OMe, <code>f</code>=2′-F, <code>+</code>=LNA, <code>d</code>=deoxy (RNA), <code>5m</code>=5-methyl, <code>*</code>=phosphorothioate. Examples: <code>mA*</code>, <code>+G</code>, <code>5mC</code>, <code>fU</code>. Spaces and dashes ignored.</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="btnParse">Parse &amp; Preview</button>
+        <button type="button" id="btnPredict">Predict Fragmentation</button>
+      </div>
+    </section>
+
+    <section class="panel preview-panel" id="previewPanel" hidden>
+      <h2>Oligonucleotide</h2>
+      <div id="oligoInfo" class="oligo-info"></div>
+      <button type="button" id="btnPredictFromPreview">Predict Fragmentation</button>
+    </section>
+
+    <section class="panel spectrum-panel" id="spectrumPanel" hidden>
+      <h2>Predicted Mass Spectrum</h2>
+      <div id="spectrumPlot" class="spectrum-plot"></div>
+      <p class="hint">Click a peak to see fragment details below.</p>
+      <button type="button" id="btnExportPdf">Export PDF Report</button>
+    </section>
+
+    <section class="panel fragment-panel" id="fragmentPanel" hidden>
+      <h2>Fragment Detail</h2>
+      <div id="fragmentDetail" class="fragment-detail">
+        <p class="placeholder" id="peakPlaceholder">Select a peak to view fragment details.</p>
+        <div id="peakDetail" class="oligo-info" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=4.0"></script>
+</body>
+</html>

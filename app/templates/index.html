@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h4 class="card-title mb-4">Input Molecule</h4>
+                
+                <div class="mb-3">
+                    <label class="form-label">Input Method:</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="inputMethod" id="methodFile" checked>
+                        <label class="form-check-label" for="methodFile">
+                            Upload File (.smi / .xyz)
+                        </label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="inputMethod" id="methodSmiles">
+                        <label class="form-check-label" for="methodSmiles">
+                            Paste SMILES
+                        </label>
+                    </div>
+                </div>
+
+                <div id="fileUploadSection" class="mb-3">
+                    <label for="fileInput" class="form-label">Select File:</label>
+                    <input type="file" class="form-control" id="fileInput" accept=".smi,.smiles,.xyz">
+                    <div class="form-text">Supported formats: .smi, .smiles, .xyz (max 1 MB)</div>
+                </div>
+
+                <div id="smilesInputSection" class="mb-3" style="display: none;">
+                    <label for="smilesInput" class="form-label">SMILES String:</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="smilesInput" placeholder="e.g., Cn1cnc2c1c(=O)n(C)c(=O)n2C">
+                        <input type="text" class="form-control" id="nameInput" placeholder="Molecule name (optional)">
+                    </div>
+                    <div class="form-text">Examples: caffeine, GABA, testosterone</div>
+                </div>
+
+                <button type="button" class="btn btn-primary" id="loadBtn">Load Molecule</button>
+                
+                <div id="errorAlert" class="alert alert-danger mt-3" style="display: none;" role="alert"></div>
+                <div id="loadingSpinner" class="text-center mt-3" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2">Parsing molecule...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="moleculeDisplay" class="row mt-4" style="display: none;">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h4 class="card-title mb-3">Molecule: <span id="molName">Unknown</span></h4>
+                <p class="mb-3">
+                    <strong>Formula:</strong> <span id="molFormula">—</span> &nbsp;&nbsp;
+                    <strong>MW:</strong> <span id="molMW">—</span> Da
+                </p>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <h5>2D Skeletal Structure</h5>
+                        <div id="svg2d" class="border p-2 bg-white text-center" style="min-height: 300px;">
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <h5>3D Ball-and-Stick</h5>
+                        <div id="viewer3d" class="border bg-dark" style="width: 100%; height: 350px;"></div>
+                    </div>
+                </div>
+
+                <p class="mt-3">
+                    <strong>Degrees of Unsaturation:</strong> <span id="molDOU">—</span> &nbsp;&nbsp;
+                    <strong>Nitrogen Rule:</strong> <span id="molNRule">—</span>
+                </p>
+
+                <button type="button" class="btn btn-success btn-lg" id="predictBtn">
+                    ✅ Confirm & Predict Fragmentation
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/3dmol@latest/build/3Dmol-min.js"></script>
+<script>
+let currentMoleculeData = null;
+
+document.getElementById('methodFile').addEventListener('change', function() {
+    document.getElementById('fileUploadSection').style.display = 'block';
+    document.getElementById('smilesInputSection').style.display = 'none';
+});
+
+document.getElementById('methodSmiles').addEventListener('change', function() {
+    document.getElementById('fileUploadSection').style.display = 'none';
+    document.getElementById('smilesInputSection').style.display = 'block';
+});
+
+document.getElementById('loadBtn').addEventListener('click', async function() {
+    const errorAlert = document.getElementById('errorAlert');
+    const loadingSpinner = document.getElementById('loadingSpinner');
+    const moleculeDisplay = document.getElementById('moleculeDisplay');
+    
+    errorAlert.style.display = 'none';
+    moleculeDisplay.style.display = 'none';
+    loadingSpinner.style.display = 'block';
+    
+    try {
+        let response;
+        
+        if (document.getElementById('methodSmiles').checked) {
+            const smiles = document.getElementById('smilesInput').value.trim();
+            const name = document.getElementById('nameInput').value.trim() || 'Unknown';
+            
+            if (!smiles) {
+                throw new Error('Please enter a SMILES string');
+            }
+            
+            response = await fetch('/parse', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({smiles: smiles, name: name})
+            });
+        } else {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files.length) {
+                throw new Error('Please select a file');
+            }
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            
+            response = await fetch('/parse', {
+                method: 'POST',
+                body: formData
+            });
+        }
+        
+        const data = await response.json();
+        
+        if (!data.success) {
+            throw new Error(data.error || 'Failed to parse molecule');
+        }
+        
+        currentMoleculeData = data;
+        displayMolecule(data);
+        
+    } catch (error) {
+        errorAlert.textContent = error.message;
+        errorAlert.style.display = 'block';
+    } finally {
+        loadingSpinner.style.display = 'none';
+    }
+});
+
+function displayMolecule(data) {
+    document.getElementById('molName').textContent = data.name;
+    document.getElementById('molFormula').textContent = data.formula;
+    document.getElementById('molMW').textContent = data.exact_mass.toFixed(2);
+    document.getElementById('molDOU').textContent = data.degree_of_unsat;
+    document.getElementById('molNRule').textContent = data.nitrogen_rule;
+    
+    document.getElementById('svg2d').innerHTML = data.svg_2d;
+    
+    const viewer = $3Dmol.createViewer('viewer3d', {backgroundColor: 'black'});
+    viewer.addModel(data.sdf_3d, 'sdf');
+    viewer.setStyle({}, {stick: {colorscheme: 'Jmol'}, sphere: {scale: 0.3, colorscheme: 'Jmol'}});
+    viewer.zoomTo();
+    viewer.render();
+    
+    document.getElementById('moleculeDisplay').style.display = 'block';
+}
+
+document.getElementById('predictBtn').addEventListener('click', async function() {
+    if (!currentMoleculeData) {
+        alert('Please load a molecule first');
+        return;
+    }
+    
+    const btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Predicting...';
+    
+    try {
+        const response = await fetch('/predict', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                smiles: currentMoleculeData.smiles,
+                name: currentMoleculeData.name
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (!data.success) {
+            throw new Error(data.error || 'Prediction failed');
+        }
+        
+        sessionStorage.setItem('spectrumData', JSON.stringify(data));
+        sessionStorage.setItem('moleculeData', JSON.stringify(currentMoleculeData));
+        
+        window.location.href = '/results';
+        
+    } catch (error) {
+        alert('Prediction failed: ' + error.message);
+        btn.disabled = false;
+        btn.innerHTML = '✅ Confirm & Predict Fragmentation';
+    }
+});
+</script>
+{% endblock %}
